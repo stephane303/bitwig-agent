@@ -236,8 +236,12 @@ public final class ClipModule implements HostModule {
         else slicer.run(op, p, op.result::complete);
     }
 
-    /** detected and project are launcher clip commands; keepEnd goes with a tempo in BPM. */
     private static void validateStretch(JsonObject p) {
+        if (p.has("tempo") == p.has("stretchMode")) throw Errors.invalid("provide exactly one of tempo or stretchMode");
+        if (p.has("stretchMode")) {
+            if (p.has("keepEnd")) throw Errors.invalid("keepEnd goes with a tempo in BPM");
+            return;
+        }
         boolean bpm = p.get("tempo").getAsJsonPrimitive().isNumber();
         if (!bpm && isArranger(p.getAsJsonObject("target")))
             throw Errors.notApplied(Reason.UNSUPPORTED_SCOPE, "tempo detected or project takes a launcher clip");
@@ -430,7 +434,8 @@ public final class ClipModule implements HostModule {
                 slice(op, p);
                 break;
             case "clips.stretch":
-                if (p.get("tempo").getAsJsonPrimitive().isNumber()) tempo.stretch(op, p, op.result::complete);
+                if (p.has("stretchMode")) tempo.mode(op, p, op.result::complete);
+                else if (p.get("tempo").getAsJsonPrimitive().isNumber()) tempo.stretch(op, p, op.result::complete);
                 else command(op, method, p, ClipCommands.stretch(p.get("tempo").getAsString()));
                 break;
             case "clips.fades.set":

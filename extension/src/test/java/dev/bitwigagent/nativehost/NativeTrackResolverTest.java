@@ -115,6 +115,9 @@ public final class NativeTrackResolverTest {
         assertNotNull(
                 ((NativeRenderAccess) ports.render().get(op)).newTrack(), "bounce to a new track binds on first use");
         NativeClipTempoAccess tempo = (NativeClipTempoAccess) ports.clipTempo().get(op);
+        if (members.has("audio.event.setStretchMode")
+                && !members.get("audio.event.setStretchMode").isJsonNull()) assertNotNull(tempo.modeBindings());
+        else assertTrue(assertThrows(RpcException.class, tempo::modeBindings).is(Reason.NATIVE_UNAVAILABLE));
         assertTrue(
                 tempo.stretchBindings() != null && tempo.projectBindings() != null,
                 "Set Event Tempo and the project tempo bind on first use");

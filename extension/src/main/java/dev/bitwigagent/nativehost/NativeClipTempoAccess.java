@@ -5,6 +5,8 @@ import dev.bitwigagent.launcher.ClipTempo;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Exact bindings for Set Event Tempo and Set Project Tempo on one audio clip without the dialog, a selection or focus
@@ -44,6 +46,56 @@ public final class NativeClipTempoAccess implements ClipTempo.Access {
     @Override
     public void execute(Runnable work) {
         a.execute(work);
+    }
+
+    private final LazyBinding<Mode> mode = new LazyBinding<>("Exact stretch mode bindings unavailable: ");
+
+    final class Mode {
+        final Map<String, Object> constants;
+        final Method get, set, begin, end;
+
+        Mode() throws ReflectiveOperationException {
+            Class<?> type = a.type("audio.stretchMode");
+            List<String> names = new ArrayList<>();
+            for (ClipTempo.StretchMode each : ClipTempo.StretchMode.values()) names.add(each.name());
+            constants = NativeHost.constants(type, names);
+            clips.model();
+            get = a.exactMethod("audio.event.stretchMode", type, false);
+            set = a.exactMethod("audio.event.setStretchMode", void.class, false, type);
+            begin = a.exactMethod("project.begin", void.class, false, String.class, boolean.class);
+            end = a.exactMethod("project.end", void.class, false, boolean.class);
+        }
+
+        List<String> read(List<Object> events) {
+            List<String> result = new ArrayList<>(events.size());
+            for (Object event : events) result.add(((Enum<?>) a.invoke(get, event)).name());
+            return result;
+        }
+    }
+
+    Mode modeBindings() {
+        return mode.get(Mode::new);
+    }
+
+    @Override
+    public ClipTempo.Modes mode(
+            AudioClipWrite.Clip target, ClipTempo.StretchMode mode, Runnable check, Predicate<List<String>> admit) {
+        Mode b = modeBindings();
+        Object value = b.constants.get(mode.name());
+        NativeAudioClip.Located at = clips.locate(target, check);
+        List<Object> events = at.audio ? clips.events(at.clip) : List.of();
+        List<String> before = at.audio ? b.read(events) : null;
+        at.guard.run();
+        if (!admit.test(before)) return new ClipTempo.Modes(before, before);
+        a.invoke(b.begin, at.project, "Set Stretch Mode", false);
+        try {
+            for (int i = 0; i < events.size(); i++)
+                if (!mode.name().equals(before.get(i))) a.invoke(b.set, events.get(i), value);
+        } finally {
+            a.invoke(b.end, at.project, false);
+        }
+        at.guard.run();
+        return new ClipTempo.Modes(before, b.read(clips.events(at.clip)));
     }
 
     /** The Set Event Tempo bindings. */

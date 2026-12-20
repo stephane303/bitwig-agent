@@ -13,7 +13,12 @@ import dev.bitwigagent.core.Reason;
 import dev.bitwigagent.core.Results;
 import dev.bitwigagent.core.Scheduler;
 import dev.bitwigagent.core.Verification;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Bitwig's Set Event Tempo and Set Project Tempo on one audio clip, launcher or arranger, without the dialog, a
@@ -28,6 +33,8 @@ public final class ClipTempo {
          * in beats) in one Undo step; the events' tempos and lengths before and after.
          */
         Stretched stretch(AudioClipWrite.Clip clip, double tempo, boolean keepEnd, Runnable check, Shape admit);
+
+        Modes mode(AudioClipWrite.Clip clip, StretchMode mode, Runnable check, Predicate<List<String>> admit);
 
         /** Sets the project tempo to the clip's tempo when {@code admit} takes it; the clip's tempo. */
         double project(AudioClipWrite.Clip clip, Runnable check, Elevate admit);
@@ -97,6 +104,87 @@ public final class ClipTempo {
         transport.tempo().value().markInterested();
         transport.tempo().hasAutomation().markInterested();
         transport.isPlaying().markInterested();
+    }
+
+    public enum StretchMode {
+        STRETCH("stretch"),
+        STRETCH_SUBBANDS("stretchSubbands"),
+        SLICE("slice"),
+        CYCLIC("cyclic"),
+        ELASTIQUE_SOLO("elastiqueSolo"),
+        ELASTIQUE("elastique"),
+        ELASTIQUE_ECO("elastiqueEco"),
+        ELASTIQUE_PRO("elastiquePro"),
+        RAW("raw"),
+        REPITCH("repitch");
+
+        public final String wire;
+
+        StretchMode(String wire) {
+            this.wire = wire;
+        }
+    }
+
+    private static final Map<String, StretchMode> MODES =
+            Arrays.stream(StretchMode.values()).collect(Collectors.toMap(m -> m.wire, m -> m));
+
+    public static final class Modes {
+        final List<String> before, after;
+
+        public Modes(List<String> before, List<String> after) {
+            this.before = before;
+            this.after = after;
+        }
+    }
+
+    private static JsonArray modes(List<String> values) {
+        JsonArray out = new JsonArray();
+        for (String value : values) out.add(ClipPitch.wire(value));
+        return out;
+    }
+
+    public void mode(HostOperation op, JsonObject p, Consumer<JsonObject> done) {
+        StretchMode mode = MODES.get(p.get("stretchMode").getAsString());
+        JsonObject ref = p.getAsJsonObject("target");
+        boolean[] written = new boolean[1];
+        writes.run(
+                op,
+                ref,
+                STRETCH,
+                true,
+                () -> {},
+                port,
+                (access, write, dispatch) -> access.mode(write.clip, mode, write.check, before -> {
+                    AudioClipWrite.requireAudio(before != null, STRETCH);
+                    if (before.isEmpty())
+                        throw Errors.notApplied(
+                                Reason.UNSUPPORTED_SCOPE, "The clip has no audio events; nothing was sent.");
+                    written[0] = !before.stream().allMatch(mode.name()::equals);
+                    if (written[0]) dispatch.run();
+                    return written[0];
+                }),
+                (step, write, result) -> {
+                    JsonObject out;
+                    if (!written[0]) {
+                        out = Results.outcome(Outcome.ALREADY_MATCHED, Verification.NATIVE_READBACK);
+                    } else if (result.before.size() == result.after.size()
+                            && result.after.stream().allMatch(mode.name()::equals)) {
+                        write.settle();
+                        out = Results.outcome(Outcome.APPLIED, Verification.NATIVE_READBACK);
+                    } else {
+                        out = write.unresolved(
+                                Reason.READBACK_MISMATCH,
+                                "The audio events did not all read back in mode " + mode.wire + ".");
+                    }
+                    JsonObject events = new JsonObject();
+                    events.add("before", modes(result.before));
+                    events.add("after", modes(result.after));
+                    out.add("eventStretchMode", events);
+                    out.addProperty("stretchMode", mode.wire);
+                    out.add("ref", ref);
+                    step.result.complete(out);
+                },
+                done);
     }
 
     public void stretch(HostOperation op, JsonObject p, Consumer<JsonObject> done) {

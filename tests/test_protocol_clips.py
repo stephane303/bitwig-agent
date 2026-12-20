@@ -17,6 +17,7 @@ from bitwig_agent.protocol.clips import (
     MIN_EVENT_TEMPO,
     TRANSFORM_OPS,
     NextActionName,
+    StretchMode,
 )
 from bitwig_agent.protocol.launcher import ARRANGER_CLIP_REF, CLIP_REF, SCENE_REF, SLOT_REF, TRACK_REF
 from bitwig_agent.protocol.limits import BATCH_ITEMS, MAX_SLICES
@@ -405,6 +406,8 @@ def test_clip_commands():
         ("clips.slice", {"target": ARRANGER_CLIP_REF, "to": "inPlace"}),
         ("clips.slice", {"target": ARRANGER_CLIP_REF, "to": "inPlace", "by": "onset", "sensitivity": 0.5}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": "project"}),
+        ("clips.stretch", {"target": CLIP_REF, "stretchMode": "stretch"}),
+        ("clips.stretch", {"target": ARRANGER_CLIP_REF, "stretchMode": "elastiquePro"}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": 140}),
         ("clips.stretch", {"target": ARRANGER_CLIP_REF, "tempo": 90.5, "keepEnd": False}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": MIN_EVENT_TEMPO}),
@@ -430,6 +433,10 @@ def test_clip_commands():
         ("clips.slice", {"target": ARRANGER_CLIP_REF, "to": "inPlace", "maxSlices": 4}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": MIN_EVENT_TEMPO - 1}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": MAX_EVENT_TEMPO + 1}),
+        ("clips.stretch", {"target": CLIP_REF}),
+        ("clips.stretch", {"target": CLIP_REF, "stretchMode": "bogus"}),
+        ("clips.stretch", {"target": CLIP_REF, "stretchMode": "stretch", "tempo": 120}),
+        ("clips.stretch", {"target": CLIP_REF, "stretchMode": "stretch", "keepEnd": False}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": "fast"}),
         ("clips.stretch", {"target": CLIP_REF, "tempo": "detected", "keepEnd": True}),
         ("clips.gain", {"target": CLIP_REF, "deltaDb": 0}),
@@ -447,6 +454,8 @@ def test_clip_commands():
 
 def test_detected_and_project_tempo_take_a_launcher_clip_only():
     assert reason("clips.stretch", {"target": ARRANGER_CLIP_REF, "tempo": "detected"}) == "unsupported_scope"
+    for mode in get_args(StretchMode):
+        assert validate_call("clips.stretch", {"target": CLIP_REF, "stretchMode": mode})[0]["stretchMode"] == mode
 
 
 def test_set_project_tempo_takes_one_clip_launcher_or_arranger():

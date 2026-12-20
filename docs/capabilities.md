@@ -194,7 +194,7 @@ Tasks marked † are less common and not counted above.
 
 | Task | Status | How |
 |---|---|---|
-| Detect an audio event's tempo, set it as the project tempo | ◑ 6.1.10 — Sets an audio clip's tempo to a BPM and the project tempo from a clip's tempo, on launcher and timeline clips; tempo detection only stretches a launcher clip to its detected tempo, which is not reported. | [`clips.transform`](../PROTOCOL.md#clipstransform), [`clips.stretch`](../PROTOCOL.md#clipsstretch) |
+| Detect an audio event's tempo, set it as the project tempo | ◑ not yet — Sets an audio clip's tempo to a BPM and the project tempo from a clip's tempo, on launcher and timeline clips; tempo detection only stretches a launcher clip to its detected tempo, which is not reported. | [`clips.transform`](../PROTOCOL.md#clipstransform), [`clips.stretch`](../PROTOCOL.md#clipsstretch) |
 | Slice audio in place | ● 6.1.10 · 6.1.7 | [`clips.slice`](../PROTOCOL.md#clipsslice) |
 | Set fades and fade curves | ◑ 6.1.10 — Timeline audio clips: fade-in and fade-out length, curve (linear or S-curve) and level. Launcher audio clips: only auto-fade and reset fades, which cannot be confirmed. Fades on audio events inside a clip and crossfades are not available. | [`clips.transform`](../PROTOCOL.md#clipstransform), [`clips.fades.set`](../PROTOCOL.md#clipsfadesset) |
 | Reverse an audio event or change its pitch | ● 6.1.10 | [`clips.transform`](../PROTOCOL.md#clipstransform), [`clips.pitch`](../PROTOCOL.md#clipspitch) |

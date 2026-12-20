@@ -6,6 +6,10 @@ The Python package and the Java extension are released as a matched pair: update
 
 ## [Unreleased]
 
+### Added
+
+- `clips.stretch` now takes `stretchMode` (`stretch`, `stretchSubbands` / Stretch HD, `slice`, `cyclic`, `elastiqueSolo`, `elastique`, `elastiqueEco`, `elastiquePro`, `raw`, `repitch`) instead of `tempo` on launcher and arranger audio clips: changes every audio event's playback algorithm in one Undo step without running Set Event Tempo (preserving interior warp anchors), verified by native readback (`stretchMode`, `eventStretchMode {before, after}`), returning `already_matched` when all events already use that mode. Requires the Bitwig 6.1.10 Linux or Windows name table (verified natively on Windows 6.1.10; other hosts return `native_unavailable` for `stretchMode` while `tempo` keeps working).
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

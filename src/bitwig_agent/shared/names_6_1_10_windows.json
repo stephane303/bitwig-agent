@@ -467,6 +467,7 @@
   "audio.event.file": {"owner": "audio.event", "name": "oFb", "desc": "()Lcom/bitwig/flt/document/core/master/ZTR;"},
   "audio.event.sampleEnd": {"owner": "audio.event", "name": "Qlb", "desc": "()D"},
   "audio.event.sampleStart": {"owner": "audio.event", "name": "gCT", "desc": "()D"},
+  "audio.event.setStretchMode": {"owner": "audio.event", "name": "sxw", "desc": "(Lmvd;)V"},
   "audio.event.stretchMode": {"owner": "audio.event", "name": "Jib", "desc": "()Lmvd;"},
   "audio.event.warpMap": {"owner": "audio.event", "name": "sPF", "desc": "()LdyH;"},
   "audio.eventExpressions.gain": {"owner": "audio.eventExpressions", "name": "ugg", "desc": "()LdTD;"},

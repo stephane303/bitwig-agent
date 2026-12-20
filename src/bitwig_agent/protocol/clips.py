@@ -909,12 +909,29 @@ class ClipSliceArgs(StatusArgs):
         return self
 
 
+StretchMode = Literal[
+    "stretch",
+    "stretchSubbands",
+    "slice",
+    "cyclic",
+    "elastiqueSolo",
+    "elastique",
+    "elastiqueEco",
+    "elastiquePro",
+    "raw",
+    "repitch",
+]
+
+
 class ClipStretchArgs(StatusArgs):
     target: ClipRef = Field(
-        description="An audio clip; tempo detected or project: launcher (slot ref), a BPM: launcher or arranger."
+        description="A launcher or arranger audio clip. Detected and project tempo require a launcher clip."
     )
-    tempo: Literal["detected", "project"] | Annotated[float, Field(ge=MIN_EVENT_TEMPO, le=MAX_EVENT_TEMPO)] = Field(
+    tempo: Literal["detected", "project"] | Annotated[float, Field(ge=MIN_EVENT_TEMPO, le=MAX_EVENT_TEMPO)] = omitted(
         description=f"detected, project, or a fixed tempo in BPM ({MIN_EVENT_TEMPO:g}..{MAX_EVENT_TEMPO:g})."
+    )
+    stretchMode: StretchMode = omitted(
+        description="Playback algorithm for all events, instead of tempo. stretchSubbands is Stretch HD."
     )
     keepEnd: bool = omitted(
         description="With a BPM: true (Bitwig's default) keeps each event's audio end, so its length in beats "
@@ -923,6 +940,10 @@ class ClipStretchArgs(StatusArgs):
 
     @model_validator(mode="after")
     def validate_stretch(self) -> Self:
+        if (self.tempo is None) == (self.stretchMode is None):
+            raise ValueError("provide exactly one of tempo or stretchMode")
+        if self.stretchMode is not None and self.keepEnd is not None:
+            raise ValueError("keepEnd goes with a tempo in BPM")
         if isinstance(self.tempo, str):
             if isinstance(self.target, ArrangerClipRef):
                 raise ReasonError("unsupported_scope", "tempo detected or project takes a launcher clip")
@@ -1399,18 +1420,23 @@ CLIPS_SLICE_DESCRIPTION = (
     "inspect arranger.list (the method's inspect field names tracks.list, which cannot vary by to)."
 )
 CLIPS_STRETCH_DESCRIPTION = (
-    "Set one audio clip's tempo. A tempo in BPM is Bitwig's Set Event Tempo on a launcher or arranger clip, without "
+    "Set one audio clip's playback algorithm or tempo. Use stretchMode alone (e.g. elastiquePro) on a launcher or "
+    "arranger audio clip to change every event's stretch mode without running Set Event Tempo (preserving interior "
+    "warp anchors), in one Undo step without a selection or focus; verified by native readback (stretchMode, "
+    "eventStretchMode {before, after} in event order), returning already_matched when every event already uses that "
+    "mode. Bitwig may adjust timing when switching to or from raw. Mode writes require a 6.1.10 Linux or Windows "
+    "binding (verified natively on Windows 6.1.10). A tempo in BPM is Bitwig's Set Event Tempo on a "
+    "launcher or arranger clip, without "
     "the dialog, a selection or focus: every audio event of the clip plays at that fixed tempo; keepEnd true (the "
     "default, as in Bitwig) keeps each event's audio end, so its length in beats changes, false keeps its length as far "
     "as its audio reaches. One "
     "Undo step; verified by native readback of each event's tempo (eventTempo before and after; float, within 0.01): "
     "a warped event (beat markers, as an imported or bounced clip has) has no one tempo before (null) and must play at "
     "the fixed tempo after. eventLength gives each event's length in beats before and after. "
-    "Non-finite readings appear as null. A changed event count or any missing tempo or length after the write "
-    "leaves the outcome unknown (readback_mismatch). "
-    "A clip that is not audio or has no audio events is not_applied/unsupported_scope; a launcher clip is held and "
-    "arranger writes are "
-    "refused while an unobserved result is unknown; never retry. On arranger clips it needs a stopped transport. "
+    "Non-finite readings appear as null. For stretchMode and BPM writes, a changed event count or mismatched readback "
+    "leaves the outcome unknown (readback_mismatch); a clip that is not audio or has no audio events is "
+    "not_applied/unsupported_scope; a launcher clip is held and arranger writes are "
+    "refused while an unobserved result is unknown (never retry); and arranger clips need a stopped transport. "
     "detected (Bitwig's Detect Event Tempo) and project (Set Event to current Project Tempo) are launcher clip "
     "commands with outcome sent: nothing to read back; listen or capture to check. " + NATIVE_COMMAND
 )
@@ -1700,6 +1726,7 @@ SPECS: dict[str, ToolSpec] = {
         False,
         examples=(
             {"target": CLIP_REF, "tempo": 140},
+            {"target": ARRANGER_CLIP_REF, "stretchMode": "elastiquePro"},
             {"target": ARRANGER_CLIP_REF, "tempo": 90, "keepEnd": False},
             {"target": CLIP_REF, "tempo": "detected"},
         ),

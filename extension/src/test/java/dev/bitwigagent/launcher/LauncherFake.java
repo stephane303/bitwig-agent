@@ -26,6 +26,7 @@ import dev.bitwigagent.host.ProjectState;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -1152,6 +1153,21 @@ public final class LauncherFake {
             if (clip.arrangerRef == null) nativeNotes.target(clip.proxy, clip.trackId, clip.name, check);
             else check.run();
         }
+
+        @Override
+        public ClipTempo.Modes mode(
+                AudioClipWrite.Clip clip, ClipTempo.StretchMode mode, Runnable check, Predicate<List<String>> admit) {
+            locate(clip, check);
+            List<String> before = audio ? (events ? modes : List.of()) : null;
+            if (admit.test(before)) {
+                dispatched++;
+                if (apply) modes = Collections.nCopies(before.size(), mode.name());
+                afterWrite.run();
+            }
+            return new ClipTempo.Modes(before, modes);
+        }
+
+        public List<String> modes = List.of("STRETCH", "ELASTIQUE_ECO");
 
         @Override
         public ClipTempo.Stretched stretch(

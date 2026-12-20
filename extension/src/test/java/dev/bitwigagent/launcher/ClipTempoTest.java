@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import dev.bitwigagent.core.Errors;
 import dev.bitwigagent.core.Reason;
 import dev.bitwigagent.core.Refs;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** Set Event Tempo and Set Project Tempo on the launcher fixture; consumer tests, never native-host evidence. */
@@ -113,6 +114,89 @@ final class ClipTempoTest {
                 "unsupported_scope", f.startAndDrain("clips.stretch", params("target", f.clip(2), "tempo", 140)));
         assertEquals(0, f.tempo.dispatched);
         assertTrue(f.services.holds.list().isEmpty());
+    }
+
+    @Test
+    void modeAloneChangesEveryEventAndRepeatingItDoesNotDispatch() {
+        LauncherFake f = loop();
+        f.tempo.linear = false;
+        JsonObject args = params("target", arranger(f), "stretchMode", "elastiquePro");
+        JsonObject out = f.call("clips.stretch", args);
+        assertEquals("applied", out.get("outcome").getAsString());
+        assertEquals("native_readback", out.get("verification").getAsString());
+        assertEquals("elastiquePro", out.get("stretchMode").getAsString());
+        assertEquals(arranger(f), out.get("ref"));
+        JsonObject modes = out.getAsJsonObject("eventStretchMode");
+        assertEquals("stretch", modes.getAsJsonArray("before").get(0).getAsString());
+        assertEquals("elastiqueEco", modes.getAsJsonArray("before").get(1).getAsString());
+        assertEquals(2, modes.getAsJsonArray("after").size());
+        modes.getAsJsonArray("after").forEach(m -> assertEquals("elastiquePro", m.getAsString()));
+        assertFalse(f.tempo.linear);
+        assertEquals(
+                "already_matched", f.call("clips.stretch", args).get("outcome").getAsString());
+        assertEquals(1, f.tempo.dispatched);
+        assertTrue(f.services.holds.list().isEmpty());
+    }
+
+    @Test
+    void modeChangesALauncherClipAndReleasesItsHold() {
+        LauncherFake f = loop();
+        JsonObject out = f.call("clips.stretch", params("target", f.clip(2), "stretchMode", "stretchSubbands"));
+        assertEquals("applied", out.get("outcome").getAsString());
+        assertEquals("native_readback", out.get("verification").getAsString());
+        assertEquals("stretchSubbands", out.get("stretchMode").getAsString());
+        assertEquals(f.clip(2), out.get("ref"));
+        assertEquals(-1, f.selected);
+        assertTrue(f.actions.isEmpty());
+        assertTrue(f.services.holds.list().isEmpty());
+    }
+
+    @Test
+    void modeRefusesNotesAndEmptyAudioBeforeDispatch() {
+        LauncherFake f = loop();
+        JsonObject args = params("target", f.clip(2), "stretchMode", "stretch");
+        f.tempo.audio = false;
+        assertRpcError("unsupported_scope", f.startAndDrain("clips.stretch", args));
+        f.tempo.audio = true;
+        f.tempo.events = false;
+        assertRpcError("unsupported_scope", f.startAndDrain("clips.stretch", args));
+        assertEquals(0, f.tempo.dispatched);
+        assertTrue(f.services.holds.list().isEmpty());
+    }
+
+    @Test
+    void modeReadbackMismatchHoldsLauncherSlotAndArrangerWrites() {
+        LauncherFake missing = loop();
+        JsonObject launcherArgs = params("target", missing.clip(2), "stretchMode", "elastiquePro");
+        missing.tempo.afterWrite = () -> missing.tempo.modes = List.of("ELASTIQUE_PRO");
+        JsonObject out = missing.call("clips.stretch", launcherArgs);
+        assertEquals("unknown", out.get("outcome").getAsString());
+        assertEquals("readback_mismatch", out.get("reason").getAsString());
+        assertTrue(out.get("next").getAsString().contains("then ack"));
+        assertRpcError("unresolved", missing.startAndDrain("clips.stretch", launcherArgs));
+        assertEquals(1, missing.tempo.dispatched);
+
+        LauncherFake unchanged = loop();
+        unchanged.tempo.apply = false;
+        JsonObject arrangerArgs = params("target", arranger(unchanged), "stretchMode", "elastiquePro");
+        JsonObject arrangerOut = unchanged.call("clips.stretch", arrangerArgs);
+        assertEquals("unknown", arrangerOut.get("outcome").getAsString());
+        assertEquals("readback_mismatch", arrangerOut.get("reason").getAsString());
+        assertTrue(arrangerOut.get("next").getAsString().contains("arranger.list"));
+        assertRpcError("unresolved", unchanged.startAndDrain("clips.stretch", arrangerArgs));
+        assertEquals(1, unchanged.tempo.dispatched);
+    }
+
+    @Test
+    void modeFailureAfterDispatchIsUnknownWithHoldNext() {
+        LauncherFake f = loop();
+        f.tempo.afterWrite = () -> {
+            throw Errors.notApplied(Reason.TARGET_CHANGED, "fixture native target changed");
+        };
+        JsonObject out = f.call("clips.stretch", params("target", f.clip(2), "stretchMode", "elastiquePro"));
+        assertEquals("unknown", out.get("outcome").getAsString());
+        assertTrue(out.get("next").getAsString().contains("then ack"));
+        assertFalse(f.services.holds.list().isEmpty());
     }
 
     @Test
@@ -346,6 +430,14 @@ final class ClipTempoTest {
     void theRequestRulesTheSchemaCannotSayAreChecked() {
         LauncherFake f = loop();
         assertRpcError("invalid_params", f.startAndDrain("clips.transform", projectTempo(f.clip(2), f.clip(2))));
+        assertRpcError("invalid_params", f.startAndDrain("clips.stretch", params("target", f.clip(2))));
+        assertRpcError(
+                "invalid_params",
+                f.startAndDrain("clips.stretch", params("target", f.clip(2), "tempo", 120, "stretchMode", "stretch")));
+        assertRpcError(
+                "invalid_params",
+                f.startAndDrain(
+                        "clips.stretch", params("target", f.clip(2), "stretchMode", "stretch", "keepEnd", false)));
         assertRpcError(
                 "invalid_params",
                 f.startAndDrain("clips.stretch", params("target", f.clip(2), "tempo", "detected", "keepEnd", true)));
