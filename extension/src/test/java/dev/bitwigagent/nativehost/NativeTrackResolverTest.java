@@ -112,8 +112,11 @@ public final class NativeTrackResolverTest {
                 "the automation clips that follow an arranger clip bind on first use");
         assertNotNull(new NativeDeviceTargetAccess(runtime.access()).controls(), "Track Controls binds on first use");
         assertNotNull(new NativeTrackParameters(runtime.access()).chains(), "track parameters bind on first use");
-        assertNotNull(
-                ((NativeRenderAccess) ports.render().get(op)).newTrack(), "bounce to a new track binds on first use");
+        NativeRenderAccess render = (NativeRenderAccess) ports.render().get(op);
+        assertNotNull(render.newTrack(), "bounce to a new track binds on first use");
+        if (members.has("render.exportJob.revealDirectory")
+                && !members.get("render.exportJob.revealDirectory").isJsonNull())
+            assertNotNull(render.revealDirectory(), "export file manager suppression binds on first use");
         NativeClipTempoAccess tempo = (NativeClipTempoAccess) ports.clipTempo().get(op);
         assertTrue(
                 tempo.stretchBindings() != null && tempo.projectBindings() != null,

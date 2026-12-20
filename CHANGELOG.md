@@ -6,6 +6,10 @@ The Python package and the Java extension are released as a matched pair: update
 
 ## [Unreleased]
 
+### Fixed
+
+- `export.audio` (and callers such as `project.analyzeTree` and `presets.audition`) now suppresses Bitwig's post-export file-manager reveal on Bitwig 6.1.10 Linux and Windows so an empty window for the deleted hidden staging directory no longer opens; `mayOpenFileManager` reports `false` when suppressed and `true` when the loaded table lacks the binding.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

@@ -9,7 +9,9 @@ import com.google.gson.JsonParser;
 import dev.bitwigagent.core.Errors;
 import dev.bitwigagent.core.Reason;
 import dev.bitwigagent.core.RpcException;
+import java.io.File;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -76,6 +78,8 @@ public final class NativeHostTest {
                         + "\"app.none\":{\"owner\":\"app\",\"name\":\"q4\",\"desc\":\"L"
                         + app.replace('.', '/') + ";\"},"
                         + "\"app.otherConstant\":{\"owner\":\"app\",\"name\":\"q4\",\"desc\":\"I\"},"
+                        + "\"app.dir\":{\"owner\":\"app\",\"name\":\"q7\",\"desc\":\"Ljava/io/File;\"},"
+                        + "\"app.otherField\":{\"owner\":\"app\",\"name\":\"q7\",\"desc\":\"I\"},"
                         + "\"model.executor.isModelThread\":{\"owner\":\"model.executor\",\"name\":\"q5\"},"
                         + "\"model.object.executor\":{\"owner\":\"model.object\",\"name\":\"q6\"}}}")
                 .getAsJsonObject();
@@ -98,9 +102,16 @@ public final class NativeHostTest {
                             .getName());
             assertSame(host, access.exactConstant("app.none", host).getClass());
             assertSame(host, access.exactConstructor("app").getDeclaringClass());
+            Field dirField = access.exactField("app.dir", File.class);
+            assertEquals("q7", dirField.getName());
+            Object appInstance = host.getConstructor().newInstance();
+            assertNotNull(dirField.get(appInstance));
+            access.set(dirField, appInstance, null);
+            assertNull(dirField.get(appInstance));
+            assertThrows(NoSuchFieldException.class, () -> access.exactField("app.dir", String.class));
+            assertThrows(NoSuchFieldException.class, () -> access.exactField("app.none", host));
             assertThrows(
                     NoSuchMethodException.class, () -> access.exactMethod("app.isDocumentThread", int.class, false));
-            // The table's desc is not compared at runtime: the binding reports the code's types for the offline check.
             java.util.Map<String, String> bound = new java.util.HashMap<>();
             runtime.onBound(bound::put);
             assertEquals(
@@ -108,9 +119,15 @@ public final class NativeHostTest {
                     access.exactMethod("app.otherDescriptor", boolean.class, false)
                             .getName());
             assertSame(host, access.exactConstant("app.otherConstant", host).getClass());
+            assertEquals("q7", access.exactField("app.otherField", File.class).getName());
             assertEquals(
                     java.util.Map.of(
-                            "app.otherDescriptor", "()Z", "app.otherConstant", "L" + app.replace('.', '/') + ";"),
+                            "app.otherDescriptor",
+                            "()Z",
+                            "app.otherConstant",
+                            "L" + app.replace('.', '/') + ";",
+                            "app.otherField",
+                            "Ljava/io/File;"),
                     bound);
             boolean[] ran = {false};
             access.execute(() -> ran[0] = true);
@@ -121,7 +138,8 @@ public final class NativeHostTest {
             for (Executable missing : List.<Executable>of(
                     () -> access.type("app.missing"),
                     () -> access.name("app.missing"),
-                    () -> access.exactMethod("app.missing", void.class, false)))
+                    () -> access.exactMethod("app.missing", void.class, false),
+                    () -> access.exactField("app.missing", File.class)))
                 assertEquals(
                         "native_unavailable",
                         assertThrows(RpcException.class, missing).reason.wire());
@@ -153,7 +171,8 @@ public final class NativeHostTest {
             // Lookups through a member's owner class must hit the gate before the (unloaded) name table.
             for (Executable closed : List.<Executable>of(
                     () -> other.access().exactMethod("app.isDocumentThread", boolean.class, false),
-                    () -> other.access().exactConstant("app.none", host)))
+                    () -> other.access().exactConstant("app.none", host),
+                    () -> other.access().exactField("app.dir", File.class)))
                 assertEquals(
                         "host_mismatch",
                         assertThrows(RpcException.class, closed).reason.wire(),
@@ -169,6 +188,7 @@ public final class NativeHostTest {
 
     public static final class App {
         public static final App q4 = new App();
+        private File q7 = new File("x");
 
         public static App q1() {
             return q4;

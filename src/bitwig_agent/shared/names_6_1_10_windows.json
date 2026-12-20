@@ -921,6 +921,7 @@
   "render.bouncer.bounce": {"owner": "render.bouncer", "name": "PDZ", "desc": "(Lcom/bitwig/flt/document/core/master/nB3;Ljava/util/Collection;DDLmkd;)V"},
   "render.bouncer.clipsContext": {"owner": "render.bouncer", "name": "PDZ", "desc": "(Ljava/util/List;)Lcom/bitwig/flt/document/core/master/ZCd;"},
   "render.bouncer.lanesContext": {"owner": "render.bouncer", "name": "sxw", "desc": "(Ljava/util/List;)Lcom/bitwig/flt/document/core/master/ZCd;"},
+  "render.exportJob.revealDirectory": {"owner": "render.exportJob", "name": "sxw", "desc": "Ljava/io/File;"},
   "render.exporter.export": {"owner": "render.exporter", "name": "sxw", "desc": "(Ljava/util/List;[Ljava/lang/String;ZZLn2q;ZLyw3;ZLjMV;ZLJLO;DDLmkd;LQW2;ZZI)V"},
   "render.job.latch": {"owner": "render.job", "name": "BEU", "desc": "()Ljava/util/concurrent/CountDownLatch;"},
   "routing.bus.owner": {"owner": "routing.bus", "name": "yzu", "desc": "()Lfwd;"},

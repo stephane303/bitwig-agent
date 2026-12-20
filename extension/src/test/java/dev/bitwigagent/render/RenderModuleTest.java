@@ -603,6 +603,17 @@ public final class RenderModuleTest {
     }
 
     @Test
+    void exportAudioReportsSuppressedFileManagerFromHandle() throws IOException {
+        Sim sim = new Sim();
+        sim.mayOpenFileManager = false;
+        HostOperation op = sim.start("export.audio", export(sim.dir.toString(), "master"), 5000);
+        sim.drainUntil(op);
+        JsonObject result = op.result.join();
+        assertFalse(result.get("mayOpenFileManager").getAsBoolean());
+        assertFalse(sim.job("render:t:1").get("mayOpenFileManager").getAsBoolean());
+    }
+
+    @Test
     void longExportStaysBusyAndIsFollowedWithJobsGet() throws IOException {
         Sim sim = new Sim();
         sim.finish = false;
@@ -1351,7 +1362,15 @@ public final class RenderModuleTest {
         /** What a bounce leaves in each bounced lane; null: in place empties it, to a new track leaves it. */
         java.util.function.Function<List<JsonObject>, List<JsonObject>> afterBounce;
 
-        boolean finish = true, write = true, garbage, deleteOld, done, lost, codecs = true, probe;
+        boolean finish = true,
+                write = true,
+                garbage,
+                deleteOld,
+                done,
+                lost,
+                codecs = true,
+                probe,
+                mayOpenFileManager = true;
         JsonObject dispatching;
         /** What the launcher reports for every track: null = unobserved. */
         Boolean launcherContent;
@@ -1450,7 +1469,18 @@ public final class RenderModuleTest {
                             options = o;
                             done = false;
                             if (finish) complete();
-                            return () -> done;
+                            boolean open = mayOpenFileManager;
+                            return open
+                                    ? () -> done
+                                    : new RenderModule.Handle() {
+                                        public boolean done() {
+                                            return done;
+                                        }
+
+                                        public boolean mayOpenFileManager() {
+                                            return false;
+                                        }
+                                    };
                         }
 
                         public RenderModule.Handle bounce(

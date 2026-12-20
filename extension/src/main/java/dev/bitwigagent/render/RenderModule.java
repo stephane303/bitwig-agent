@@ -81,6 +81,10 @@ public final class RenderModule implements HostModule, JobsModule.Source {
 
     public interface Handle {
         boolean done();
+
+        default boolean mayOpenFileManager() {
+            return true;
+        }
     }
 
     /** The transport's play position in quarter-note beats (null when not observed) and a way to put it back. */
@@ -981,7 +985,7 @@ public final class RenderModule implements HostModule, JobsModule.Source {
         } else {
             result.add("files", evaluation.get("files"));
             if (evaluation.has("stagingLeft")) result.add("stagingLeft", evaluation.get("stagingLeft"));
-            result.addProperty("mayOpenFileManager", true);
+            result.addProperty("mayOpenFileManager", current.handle.mayOpenFileManager());
             if (!current.warnings.isEmpty()) {
                 JsonArray warnings = new JsonArray();
                 for (String warning : current.warnings) warnings.add(warning);

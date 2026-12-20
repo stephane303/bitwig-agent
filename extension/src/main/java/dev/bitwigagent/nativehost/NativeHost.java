@@ -195,7 +195,6 @@ public final class NativeHost {
             return constructor;
         }
 
-        /** The value of a public static final field of a public host class, of exactly this type. */
         Object exactConstant(String key, Class<?> type) throws ReflectiveOperationException {
             Class<?> owner = owner(key);
             Field field = owner.getField(name(key));
@@ -209,6 +208,37 @@ public final class NativeHost {
             bound.accept(
                     key, MethodType.methodType(type).toMethodDescriptorString().substring(2));
             return field.get(null);
+        }
+
+        Field exactField(String key, Class<?> type) throws ReflectiveOperationException {
+            Class<?> owner = owner(key);
+            Field field = owner.getDeclaredField(name(key));
+            int modifiers = field.getModifiers();
+            if (field.getType() != type
+                    || field.getDeclaringClass() != owner
+                    || Modifier.isStatic(modifiers)
+                    || Modifier.isFinal(modifiers)
+                    || !Modifier.isPublic(owner.getModifiers()))
+                throw new NoSuchFieldException("Exact field mismatch: " + key);
+            field.setAccessible(true);
+            bound.accept(
+                    key, MethodType.methodType(type).toMethodDescriptorString().substring(2));
+            return field;
+        }
+
+        void set(Field field, Object object, Object value) {
+            requireAvailable();
+            try {
+                field.set(object, value);
+            } catch (ReflectiveOperationException | IllegalArgumentException error) {
+                RpcException translated = Errors.notApplied(
+                        Reason.NATIVE_UNAVAILABLE,
+                        "Native field write failed at "
+                                + field.getDeclaringClass().getName() + "." + field.getName() + ": "
+                                + Errors.diagnostic(error));
+                translated.initCause(error);
+                throw translated;
+            }
         }
 
         Object invoke(Method method, Object object, Object... args) {

@@ -3,8 +3,11 @@ package dev.bitwigagent.nativehost;
 import com.google.gson.JsonObject;
 import dev.bitwigagent.core.Errors;
 import dev.bitwigagent.core.Reason;
+import dev.bitwigagent.core.RpcException;
 import dev.bitwigagent.render.RenderModule;
+import java.io.File;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -42,6 +45,8 @@ public final class NativeRenderAccess implements RenderModule.Access {
             new LazyBinding<>("Exact arranger bindings unavailable: ");
     private final LazyBinding<NewTrack> newTrack =
             new LazyBinding<>("Exact bounce-to-new-track bindings unavailable: ");
+    private final LazyBinding<Field> revealDirectory =
+            new LazyBinding<>("Exact export file manager binding unavailable: ");
 
     /**
      * One request per source over {@code [start, end]}, timed by the project's arranger selection state as Bounce in
@@ -72,6 +77,19 @@ public final class NativeRenderAccess implements RenderModule.Access {
 
     NewTrack newTrack() {
         return newTrack.get(NewTrack::new);
+    }
+
+    Field revealDirectory() {
+        return revealDirectory.get(() -> a.exactField("render.exportJob.revealDirectory", File.class));
+    }
+
+    private Field revealDirectoryOrNull() {
+        try {
+            return revealDirectory();
+        } catch (RpcException error) {
+            if (error.is(Reason.NATIVE_UNAVAILABLE)) return null;
+            throw error;
+        }
     }
 
     /** The exact bindings, or native_unavailable when a descriptor does not match the loaded host. */
@@ -221,15 +239,31 @@ public final class NativeRenderAccess implements RenderModule.Access {
         return channel;
     }
 
-    private RenderModule.Handle started(Object project, Class<?> kind) {
+    private RenderModule.Handle started(Object project, Class<?> kind, Field clearDir) {
         Object job = a.invoke(current, project);
         if (!kind.isInstance(job))
             throw Errors.unknown(
                     Reason.JOB_FAILED,
                     "Bitwig accepted the call but no " + (kind == exportJob ? "export" : "bounce")
                             + " job was registered; inspect the output before another attempt.");
+        boolean mayOpen = true;
+        if (clearDir != null) {
+            a.set(clearDir, job, null);
+            mayOpen = false;
+        }
         CountDownLatch done = (CountDownLatch) a.invoke(latch, job);
-        return () -> done.getCount() == 0;
+        boolean open = mayOpen;
+        return new RenderModule.Handle() {
+            @Override
+            public boolean done() {
+                return done.getCount() == 0;
+            }
+
+            @Override
+            public boolean mayOpenFileManager() {
+                return open;
+            }
+        };
     }
 
     @Override
@@ -261,6 +295,7 @@ public final class NativeRenderAccess implements RenderModule.Access {
         Object flacDepth = flacDepths.getOrDefault(String.valueOf(o.bitDepth), flacDepths.get("24"));
         Object wavDepth = wavDepths.get(
                 String.valueOf(o.bitDepth)); // without wav: the intermediate WAV is rendered at this depth
+        Field dir = revealDirectoryOrNull();
         beforeDispatch.run();
         a.invoke(
                 exportCall,
@@ -283,7 +318,7 @@ public final class NativeRenderAccess implements RenderModule.Access {
                 o.dither,
                 false,
                 o.sampleRate);
-        return started(project, exportJob);
+        return started(project, exportJob, dir);
     }
 
     @Override
@@ -313,7 +348,7 @@ public final class NativeRenderAccess implements RenderModule.Access {
         if (inPlace) {
             beforeDispatch.run();
             a.invoke(bounceCall, null, project, channels, start, end, taps.get(tap));
-            return started(project, bounceJob);
+            return started(project, bounceJob, null);
         }
         NewTrack bindings = newTrack();
         Object timing = a.invoke(bindings.arranger, a.invoke(bindings.selections, project));
@@ -323,7 +358,7 @@ public final class NativeRenderAccess implements RenderModule.Access {
         a.invoke(bindings.inPlace, options, false);
         beforeDispatch.run();
         a.invoke(bindings.perform, a.invoke(bindings.operation, null, requests, options));
-        return started(project, bindings.job);
+        return started(project, bindings.job, null);
     }
 
     @Override
